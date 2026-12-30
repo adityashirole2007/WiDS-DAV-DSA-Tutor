@@ -10,6 +10,7 @@ import time
 from tutor import config
 
 _client = None
+LOG: list[dict] = []
 
 
 def get_client():
@@ -42,7 +43,51 @@ def chat(messages: list[dict], model: str | None = None, temperature: float = 0.
     model = model or config.LLM_MODEL
     if not model:
         raise RuntimeError("LLM_MODEL is not set in your .env")
-    raise NotImplementedError("Task 0: implement chat()")
+
+    client = get_client()
+    response = None
+    latency = 0.0
+    for attempt in range(retries):
+        try:
+            start = time.perf_counter()
+            response = client.chat.completions.create(
+                model=model,
+                messages=messages,
+                temperature=temperature,
+                max_tokens=max_tokens,
+            )
+            latency = time.perf_counter() - start
+            break
+        except Exception:
+            if attempt == retries - 1:
+                raise
+            wait = 5 * (2 ** attempt)  # 5s, 10s, 20s, ...
+            time.sleep(wait)
+
+    usage = getattr(response, "usage", None)
+    LOG.append({
+        "model": model,
+        "latency_s": latency,
+        "prompt_tokens": getattr(usage, "prompt_tokens", 0) or 0,
+        "completion_tokens": getattr(usage, "completion_tokens", 0) or 0,
+    })
+    return response.choices[0].message.content or ""
+
+
+def summary() -> None:
+    """Print the number of logged LLM calls, average latency, and total tokens."""
+    if not LOG:
+        print("No LLM calls logged yet.")
+        return
+    calls = len(LOG)
+    avg_latency = sum(entry["latency_s"] for entry in LOG) / calls
+    prompt_tokens = sum(entry["prompt_tokens"] for entry in LOG)
+    completion_tokens = sum(entry["completion_tokens"] for entry in LOG)
+    total_tokens = prompt_tokens + completion_tokens
+    print(
+        f"Calls: {calls} | Avg latency: {avg_latency:.2f}s | "
+        f"Total tokens: {total_tokens} (prompt: {prompt_tokens}, completion: {completion_tokens})"
+    )
 
 
 def ask(question: str, system: str = "You are a helpful tutor for data structures and algorithms.") -> str:
