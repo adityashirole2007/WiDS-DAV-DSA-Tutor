@@ -232,11 +232,11 @@ def classify(returncode: int | None, stderr: str, timed_out: bool) -> str:
         return "OK"
     if "MemoryError" in stderr:
         return "MLE"
-    if "File too large" in stderr or (returncode is not None and returncode == -getattr(signal, "SIGXFSZ", 0)):
+    if "File too large" in stderr or (hasattr(signal, "SIGXFSZ") and returncode == -signal.SIGXFSZ):
         return "OLE"
-    if returncode is not None and returncode == -getattr(signal, "SIGXCPU", 0):
+    if hasattr(signal, "SIGXCPU") and returncode == -signal.SIGXCPU:
         return "TLE"
-    if returncode is not None and returncode == -signal.SIGKILL:
+    if hasattr(signal, "SIGKILL") and returncode == -signal.SIGKILL:
         return "MLE"
     return "RE"
 
